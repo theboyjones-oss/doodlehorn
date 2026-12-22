@@ -46,3 +46,4 @@ dialog{border:0;border-radius:8px;margin:auto;width:min(88vw,360px);background:#
 dialog{max-height:92vh;overflow:auto}.lb{font-size:15px;margin:12px 0 5px;color:#c5cfee}.nt{font-size:14.5px;margin-top:6px}.seg{display:flex;background:#1c2748;border-radius:6px;padding:3px}.seg button{flex:1;min-height:44px;border-radius:4px;font-size:16px;color:#c5cfee}.seg button[aria-pressed=true]{background:var(--sun);color:var(--ink);font-weight:750}
 @media (prefers-reduced-motion:reduce){#note.r{animation:none}}
 #hud:not(.go) .top{justify-content:flex-end}#hud:not(.go) #ps,#hud:not(.go) #sp{display:none}
+#ball{transition:background .1s,opacity .3s}#ball.go{background:#1c9c5b}#ball.br{background:#e0261a}.gauge{height:16px;border-radius:8px;background:#1c2748;margin:16px 0 6px;overflow:hidden}.gauge i{display:block;height:100%;width:0;background:var(--sun);border-radius:8px}
