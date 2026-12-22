@@ -1,7 +1,7 @@
 /* Tracks, riding and racing. Pure code: the game, the tests and (later) an online server can all share it. */
 export const clamp = (v, a, b) => v < a ? a : v > b ? b : v, lerp = (a, b, t) => a + (b - a) * t, ss = (a, b, x) => { x = clamp((x - a) / (b - a), 0, 1); return x * x * (3 - 2 * x); };
 export function rng(s) { s = (s >>> 0) || 1; return () => { s = (s + 0x6D2B79F5) | 0; let t = Math.imul(s ^ s >>> 15, 1 | s); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
-export const DS = 3, HALF = 5.6, WALL = HALF + 6.6, CELL = 3, GRADE = 0.17, GRIP = 17, PW = 160;
+export const DS = 3, HALF = 5.6, WALL = HALF + 6.6, CELL = 3, GRADE = 0.17, GRIP = 17, PW = 160, PART = 1250, MAXP = 5;
 
 /* ---------- shapes ---------- */
 /* A course from a list of corners: difficulty 0 to 1 decides how tight and how many. */
@@ -20,11 +20,23 @@ export function course(seed, diff, length) {
   }
   return course(seed + 1000, Math.max(0, diff - 0.15), length);
 }
+/* How a drawing is read: tight 0 is sweeping and flat out, 0.5 is the original feel, 1 swings wide into hairpins. */
+export const bends = t => t < 0.5 ? { A: lerp(190, 270, t * 2), R: 80 * Math.pow(17 / 80, t * 2) } : { A: lerp(270, 390, t * 2 - 1), R: lerp(17, 13.5, t * 2 - 1) };
 /* A course from a finger drawing: the line itself, seen from above. */
-export function drawn(prof) {
-  const A = 270, Lz = 1250; let p = []; for (let i = -8; i < PW + 8; i++) p.push([(0.5 - prof[clamp(i, 0, PW - 1)]) * A, i * Lz / PW]);
+export function drawn(prof, tight) {
+  const t = tight == null ? 0.5 : clamp(tight, 0, 1), ends = tight == null ? 0 : 55; if (t > 0.5) { const k = knees(prof, 0.09), w = Math.pow(t * 2 - 1, 0.75); prof = Array.from(prof, (v, i) => lerp(v, k[i], w)); }
+  let { A, R } = bends(t), p = trace(prof, A, R, t, ends); if (t <= 0.5) return p;
+  // wide swings must not run into themselves or go on for ever
+  for (let k = 0; k < 9 && (p.length * DS > 4300 * prof.length / PW || crowded(p)); k++) { A *= 0.9; R = Math.min(20, R * 1.05); p = trace(prof, A, R, t, ends); } return p;
+}
+/* The same line as straights joined at its turning points, which is what makes a bend sharp. */
+function knees(a, eps) { const n = a.length, o = new Array(n), go = (i, j) => { let m = 0, q = -1; for (let k = i + 1; k < j; k++) { const d = Math.abs(a[k] - lerp(a[i], a[j], (k - i) / (j - i))); if (d > m) { m = d; q = k; } } if (m > eps) { go(i, q); go(q, j); } else for (let k = i; k <= j; k++) o[k] = lerp(a[i], a[j], (k - i) / (j - i)); }; go(0, n - 1); return o; }
+function crowded(p) { for (let i = 0; i < p.length; i += 3) for (let j = i + 22; j < p.length; j += 3) if (Math.hypot(p[i][0] - p[j][0], p[i][1] - p[j][1]) < 27) return true; return false; }
+/* ends: how gently the track must leave the start and reach the finish */
+function trace(prof, A, R0, t, ends) {
+  const N = prof.length, soft = t < 0.5 ? Math.round(lerp(240, 14, Math.sqrt(t * 2))) : 14; let p = []; for (let i = -8; i < N + 8; i++) p.push([(0.5 - prof[clamp(i, 0, N - 1)]) * A, i * PART / PW]);
   const even = a => { const o = [a[0]]; let c = 0; for (let i = 1; i < a.length; i++) { let l = Math.hypot(a[i][0] - a[i - 1][0], a[i][1] - a[i - 1][1]), t = DS - c; while (t <= l) { o.push([lerp(a[i - 1][0], a[i][0], t / l), lerp(a[i - 1][1], a[i][1], t / l)]); t += DS; } c = l - (t - DS); } return o; };
-  p = even(p); for (let it = 0; it < 900; it++) { let mx = 0; const q = p.map(v => v.slice()); for (let i = 1; i < p.length - 1; i++) { const k = turn(p, i); mx = Math.max(mx, Math.abs(k)); const m = it < 14 || Math.abs(k) > 1 / 17 ? 0.5 : Math.abs(k) > 1 / 22 ? 0.25 : 0; if (m) { q[i][0] = lerp(p[i][0], (p[i - 1][0] + p[i + 1][0]) / 2, m); q[i][1] = lerp(p[i][1], (p[i - 1][1] + p[i + 1][1]) / 2, m); } } p = q; if (it % 25 === 24) p = even(p); if (it > 14 && mx < 1 / 15) break; }
+  p = even(p); for (let it = 0; it < 900; it++) { let mx = 0; const n = p.length, q = new Array(n); q[0] = p[0]; q[n - 1] = p[n - 1]; for (let i = 1; i < n - 1; i++) { const k = Math.abs(turn(p, i)), R = ends && (i < 42 || i > n - 42) ? Math.max(R0, ends) : R0; mx = Math.max(mx, k * R / R0); const m = it < soft || k > 1 / R ? 0.5 : k > 1 / (R * 22 / 17) ? 0.25 : 0; q[i] = m ? [lerp(p[i][0], (p[i - 1][0] + p[i + 1][0]) / 2, m), lerp(p[i][1], (p[i - 1][1] + p[i + 1][1]) / 2, m)] : p[i]; } p = q; if (it % 25 === 24) p = even(p); if (it > soft && mx < 17 / (15 * R0)) break; }
   return even(p);
 }
 function turn(p, i) { const a = p[i - 1], b = p[i], c = p[i + 1], x = b[0] - a[0], y = b[1] - a[1], u = c[0] - b[0], v = c[1] - b[1], l = Math.hypot(x, y) || 1; return Math.asin(clamp((u * y - v * x) / (l * (Math.hypot(u, v) || 1)), -1, 1)) / l; }
@@ -42,19 +54,26 @@ export function shape(pts) {
 }
 
 /* ---------- the mountain around the track ---------- */
-export function build(pts, seed) {
+/* Where the game puts jumps itself: on the longer straights. */
+export function autoJumps(T, rnd) { const o = [], kp = T.k; let last = 0; for (let s = 110; s < T.len - 170; s += 9) if (s - last > 170 && quiet(T, s - 24, s + 62, 200) && rnd() < 0.8) { o.push(s); last = s; } return o; }
+function quiet(T, a, b, R) { for (let i = Math.max(0, a / DS | 0); i <= Math.min(T.n - 1, b / DS); i++) if (Math.abs(T.k[i]) > 1 / R) return false; return true; }
+/* Jumps you place yourself are kept as [how far down the drawing, size 1 or 2]. A jump needs a clear run and somewhere to land. */
+export const spot = (T, u) => { const z = u * PART; let a = 0, b = T.n - 1; while (a < b) { const m = (a + b) >> 1; T.pz[m] < z ? a = m + 1 : b = m; } return a * DS; }, spotU = (T, s) => T.pz[clamp(Math.round(s / DS), 0, T.n - 1)] / PART;
+export const jumpOk = (T, s, size) => s < 90 ? 'start' : s > T.len - (size > 1 ? 175 : 150) ? 'finish' : quiet(T, s - 22, s + (size > 1 ? 78 : 56), 75) ? '' : 'bend';
+export function placed(T, list) { const o = []; for (const [u, z] of list.slice().sort((a, b) => a[0] - b[0])) { const s = spot(T, u); if (!jumpOk(T, s, z) && (!o.length || s - o[o.length - 1][0] > 62)) o.push([s, z]); } return o; }
+export function build(pts, seed, jumps) {
   const T = shape(pts), rnd = rng(seed), { n, len: Len, px, pz, th, k: kp, x0, x1, z0, z1 } = T; T.seed = seed;
   // height along the track: downhill, with rollers and a few jumps on the straights
   const e = T.e = new Float64Array(n), base = z => -GRADE * (z - z0) - 9 * Math.sin((z - z0) * 0.011 + seed); for (let i = 0; i < n; i++) e[i] = base(pz[i]); for (let q = 0; q < 6; q++) for (let i = 1; i < n - 1; i++) e[i] = (e[i - 1] + 2 * e[i] + e[i + 1]) / 4;
-  T.jumps = []; let last = 0; const quiet = (a, b) => { for (let i = Math.max(0, a / DS | 0); i <= Math.min(n - 1, b / DS); i++) if (Math.abs(kp[i]) > 1 / 200) return false; return true; }; for (let s = 110; s < Len - 170; s += 9) if (s - last > 170 && quiet(s - 24, s + 62) && rnd() < 0.8) { T.jumps.push(s); last = s; }
-  T.bumps = []; for (let s = 90; s < Len - 120; s += 12) if (quiet(s - 6, s + 56) && T.jumps.every(j => Math.abs(j - s - 20) > 75) && T.bumps.every(b => Math.abs(b - s) > 150) && rnd() < 0.5) T.bumps.push(s);
+  const own = jumps ? placed(T, jumps) : null; T.jumps = own ? own.map(j => j[0]) : autoJumps(T, rnd); T.big = T.jumps.map((_, i) => own && own[i][1] > 1 ? 1.5 : 1);
+  T.bumps = []; for (let s = 90; s < Len - 120; s += 12) if (quiet(T, s - 6, s + 56, 200) && T.jumps.every(j => Math.abs(j - s - 20) > 75) && T.bumps.every(b => Math.abs(b - s) > 150) && rnd() < 0.5) T.bumps.push(s);
   // terrain grid
   const M = 120, W = T.W = Math.ceil((x1 - x0 + 2 * M) / CELL) * CELL, D = T.D = Math.ceil((z1 - z0 + 2 * M) / CELL) * CELL, C = T.C = W / CELL + 1, R = T.R = D / CELL + 1, ox = T.ox = x0 - M, oz = T.oz = z0 - M, h = T.h = new Float32Array(C * R), dist = T.dist = new Float32Array(C * R).fill(99), near = new Int32Array(C * R).fill(-1), P = Array.from({ length: 24 }, () => rnd() * 6.28);
   for (let i = 0; i < n; i++) { const c0 = Math.round((px[i] - ox) / CELL), r0 = Math.round((pz[i] - oz) / CELL); for (let r = Math.max(0, r0 - 11); r <= Math.min(R - 1, r0 + 11); r++) for (let c = Math.max(0, c0 - 11); c <= Math.min(C - 1, c0 + 11); c++) { const d = Math.hypot(ox + c * CELL - px[i], oz + r * CELL - pz[i]), q = r * C + c; if (d < dist[q]) { dist[q] = d; near[q] = i; } } }
   for (let r = 0; r < R; r++) for (let c = 0; c < C; c++) { const x = ox + c * CELL, z = oz + r * CELL, q = r * C + c; let v = base(z); for (let j = 0; j < 6; j++) v += 5.5 / (1 + j * 0.8) * Math.sin(x * (0.013 + j * 0.011) + P[j]) * Math.sin(z * (0.009 + j * 0.012) + P[j + 9]); const ed = Math.max(0, 1 - Math.min(x - ox, ox + W - x) / 105); v += ed * ed * 62 + 7 * ss(10, 30, dist[q]); if (near[q] >= 0) { const k = 1 - ss(HALF + 2, HALF + 21, dist[q]); const i = near[q], sd = clamp((x - px[i]) * Math.cos(th[i]) - (z - pz[i]) * Math.sin(th[i]), -9, 9); v = lerp(v, e[i] - sd * clamp(kp[i] * 5.5, -0.26, 0.26) - 1.5 * (1 - ss(8, 13, dist[q])), k); } h[q] = v; }
   T.grid = (x, z) => { const u = clamp((x - ox) / CELL, 0, C - 1.001), v = clamp((z - oz) / CELL, 0, R - 1.001), i = u | 0, j = v | 0, a = u - i, b = v - j, q = j * C + i; return lerp(lerp(h[q], h[q + 1], a), lerp(h[q + C], h[q + C + 1], a), b); };
   const mix = (a, s) => { const u = clamp(s / DS, 0, n - 1.001), i = u | 0; return lerp(a[i], a[i + 1], u - i); }; T.kap = s => mix(kp, s); T.head = s => mix(th, s); T.elev = s => mix(e, s);
-  T.lift = s => { let v = 0; for (const j of T.jumps) { const q = s - j; if (q > -15 && q < 8) v += 1.75 * (q < 0 ? Math.pow((q + 15) / 15, 1.8) : 1 - ss(0, 8, q)); } for (const b of T.bumps) { const q = s - b; if (q > 0 && q < 48) v += 0.36 * (1 - Math.cos(q / 48 * 6 * Math.PI)) * ss(0, 8, q) * (1 - ss(40, 48, q)); } return v; };
+  T.lift = s => { let v = 0; for (let i = 0; i < T.jumps.length; i++) { const q = s - T.jumps[i]; if (q > -15 && q < 8) v += 1.75 * T.big[i] * (q < 0 ? Math.pow((q + 15) / 15, 1.8) : 1 - ss(0, 8, q)); } for (const b of T.bumps) { const q = s - b; if (q > 0 && q < 48) v += 0.36 * (1 - Math.cos(q / 48 * 6 * Math.PI)) * ss(0, 8, q) * (1 - ss(40, 48, q)); } return v; };
   T.bank = s => clamp(T.kap(s) * 5.5, -0.26, 0.26);
   T.top = (s, d) => { const b = T.bank(s), a = clamp(d, -HALF - 2, HALF + 2), out = -a * Math.sign(b); return T.elev(s) + T.lift(s) - a * b + (out > 0 ? Math.abs(b) * 0.32 * Math.pow(out / HALF, 3) : 0); };
   T.at = (s, d) => { const t = T.head(s); return [mix(px, s) + Math.cos(t) * d, mix(pz, s) - Math.sin(t) * d]; };
