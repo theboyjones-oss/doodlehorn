@@ -1,0 +1,28 @@
+name: Publish APK
+
+on:
+  push:
+    branches: [main]
+    paths: [Doodlehorn.apk]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Read the version from the APK
+        id: v
+        run: |
+          T=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          "$T/apksigner" verify --min-sdk-version 26 Doodlehorn.apk
+          echo "name=$("$T/aapt2" dump badging Doodlehorn.apk | sed -n "s/.*versionName='\([^']*\)'.*/\1/p" | head -1)" >> "$GITHUB_OUTPUT"
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ steps.v.outputs.name }}
+          name: Doodlehorn ${{ steps.v.outputs.name }}
+          files: Doodlehorn.apk
+          make_latest: true
