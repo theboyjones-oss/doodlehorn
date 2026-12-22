@@ -66,6 +66,9 @@ export function build(pts, seed) {
 }
 export const vmaxOf = k => Math.min(46, Math.sqrt(GRIP * 1.12 / Math.max(k, 1e-4)));
 
+/* A wet track, 0 dry to 1 soaked: less hold in corners and longer braking, the same for everyone. */
+export const hold = w => 1 - 0.17 * (w || 0), stop = w => 1 - 0.2 * (w || 0);
+
 /* ---------- riding ---------- */
 /* input: steer -1 left to 1 right, gas -1 brake to 1 flat out. Position is distance along the track and distance off its centre. */
 export class Rider {
@@ -74,12 +77,12 @@ export class Rider {
   trick(k) { if (this.air && !this.rot && !this.tricked) { this.rot = { k, a: 0 }; this.tricked = true; } }
   step(dt) {
     const T = this.T, ev = []; this.t += dt; if (this.tumble > 0) { this.tumble -= dt; if (this.tumble <= 0) { this.d = clamp(this.d, -HALF + 1.5, HALF - 1.5); this.a = 0; } } if (this.boost > 0) this.boost -= dt;
-    const k = T.kap(this.s), off = Math.abs(this.d) > HALF + 0.5; this.dirt = !off; let gas = this.done ? -0.35 : this.tumble > 0 ? 0 : clamp(this.gas, -1, 1), st = this.tumble > 0 || this.done ? 0 : clamp(this.steer, -1, 1), v = this.v;
+    const k = T.kap(this.s), off = Math.abs(this.d) > HALF + 0.5; this.dirt = !off; let gas = this.done ? -0.7 : this.tumble > 0 ? 0 : clamp(this.gas, -1, 1), st = this.tumble > 0 || this.done ? 0 : clamp(this.steer, -1, 1), v = this.v;
     // drive, drag, brakes
-    if (!this.air) { const g0 = T.elev(this.s - 2), g1 = T.elev(this.s + 2), grade = (g1 - g0) / 4, push = gas >= 0 ? 2.9 + 8.3 * gas : 2.9 * (1 + gas), c = 0.0076 / (this.f * this.f); let acc = push - 9 * (grade + 0.1) - c * v * v + this.draft * 3.4 + (this.boost > 0 ? 7 : 0) - (gas < 0 ? -gas * 15 : 0) - this.slide * 5; if (v < 15 && gas > -0.2) acc += (15 - v) * 0.45; if (off) acc -= 3 + Math.max(0, v - 12) * 1.15; this.v = v = Math.max(this.done ? 0 : this.tumble > 0 ? 3 : gas < -0.6 ? 6 : 7 * Math.min(1, this.t), v + acc * dt); }
+    if (!this.air) { const g0 = T.elev(this.s - 2), g1 = T.elev(this.s + 2), grade = (g1 - g0) / 4, push = gas >= 0 ? 2.9 + 8.3 * gas : 2.9 * (1 + gas), c = 0.0076 / (this.f * this.f); let acc = push - 9 * (grade + 0.1) - c * v * v + this.draft * 3.4 + (this.boost > 0 ? 7 : 0) - (gas < 0 ? -gas * 15 * stop(this.w) : 0) - this.slide * 5; if (v < 15 && gas > -0.2) acc += (15 - v) * 0.45; if (off) acc -= 3 + Math.max(0, v - 12) * 1.15; this.v = v = Math.max(this.done ? 0 : this.tumble > 0 ? 3 : gas < -0.6 ? 6 : 7 * Math.min(1, this.t), v + acc * dt); }
     this.top = Math.max(this.top, v); this.pedal += dt * (gas > 0.1 ? 10 + 7 * gas : 3);
     // steering: the tyres can only bend the path so far, and less the faster you go
-    const grip = GRIP * (off ? 0.55 : 1) * (1 + Math.abs(T.bank(this.s)) * 0.45) * (gas < -0.4 ? 0.92 : 1) * this.f, most = this.air ? 0.25 : Math.min(2.1, grip / Math.max(v, 5)), track = k * v, want = this.auto != null ? this.auto : st * Math.max(0.7, Math.min(2.1, 1.25 * grip / Math.max(v, 5))) + this.help * track - this.a * (1.5 + 1.6 * this.help) * (1 - 0.55 * Math.abs(st)), yaw = clamp(want, -most, most); this.slide = this.air ? 0 : lerp(this.slide, clamp((Math.abs(want) - most) * v / 14, 0, 1) * (v > 11 ? 1 : 0), Math.min(1, dt * 8));
+    const grip = GRIP * (off ? 0.55 : 1) * (1 + Math.abs(T.bank(this.s)) * 0.45) * (gas < -0.4 ? 0.92 : 1) * this.f * hold(this.w), most = this.air ? 0.25 : Math.min(2.1, grip / Math.max(v, 5)), track = k * v, want = this.auto != null ? this.auto : st * Math.max(0.7, Math.min(2.1, 1.25 * grip / Math.max(v, 5))) + this.help * track - this.a * (1.5 + 1.6 * this.help) * (1 - 0.55 * Math.abs(st)), yaw = clamp(want, -most, most); this.slide = this.air ? 0 : lerp(this.slide, clamp((Math.abs(want) - most) * v / 14 * (1 + 0.6 * (this.w || 0)), 0, 1) * (v > 11 ? 1 : 0), Math.min(1, dt * 8));
     this.a = clamp(this.a + (yaw - track / Math.max(0.3, 1 - k * this.d)) * dt, -1.25, 1.25); const lat = yaw * v / GRIP; this.lean += (clamp(lat * 0.95, -1, 1) - this.lean) * Math.min(1, dt * 8);
     this.bd *= Math.exp(-dt * 5); const s0 = this.s, d0 = this.d; this.s += v * Math.cos(this.a) / Math.max(0.35, 1 - k * this.d) * dt; this.d += (v * Math.sin(this.a) + this.bd) * dt; if (this.s > T.len - 4) { this.s = T.len - 4; this.v = 0; }
     // straw bales line the course
@@ -95,7 +98,7 @@ export class Rider {
 }
 /* Drives any rider: brakes for what is coming, then aims along the fast line. care below 1 brakes late, above 1 early. */
 export function drive(r, care, lane, wob) {
-  const T = r.T, v = r.v; let lim = 99; for (let q = 0; q < 75; q += 5) { const c = T.vAt(r.s + q) * Math.sqrt(r.f) / care, b = Math.sqrt(c * c + 2 * 10.5 * Math.max(0, q - 3)); if (b < lim) lim = b; } r.gas = clamp((lim - v) * 0.55, -1, 1);
+  const T = r.T, v = r.v; let lim = 99; for (let q = 0; q < 75; q += 5) { const c = T.vAt(r.s + q) * Math.sqrt(r.f * hold(r.w)) / care, b = Math.sqrt(c * c + 2 * 10.5 * stop(r.w) * Math.max(0, q - 3)); if (b < lim) lim = b; } r.gas = clamp((lim - v) * 0.55, -1, 1);
   const look = 7 + v * 0.42, to = clamp(T.lineAt(r.s + look * 0.85) + (lane || 0) * ss(1 / 25, 1 / 200, Math.abs(T.kap(r.s + look))), -HALF + 0.9, HALF - 0.9), aim = Math.atan2(to - r.d, look) + (wob || 0); return T.kap(r.s + v * 0.05) * v + (aim - r.a) * 4.2;
 }
 
@@ -103,15 +106,15 @@ export function drive(r, care, lane, wob) {
 export class Race {
   constructor(T, rivals, seed, help) {
     this.T = T; this.rnd = rng(seed || 3); this.t = 0; const lanes = [0, -2.6, 2.6, -2.6, 2.6, 0], rows = [0, 5, 5, 11, 11, 16];
-    this.riders = lanes.map((d, i) => new Rider(T, { s: T.start + rows[i], d, id: i, kind: i ? 'ai' : 'me', name: i ? rivals[i - 1].name : 'You', skill: i ? rivals[i - 1].skill : 1, lane: d, next: 0.5 + i * 0.3, help: i ? 0 : help == null ? 0.55 : help, care: 1, wob: 0 })); this.me = this.riders[0]; this.order();
+    this.riders = lanes.map((d, i) => new Rider(T, { s: T.start + rows[i], d, id: i, w: 0, kind: i ? 'ai' : 'me', name: i ? rivals[i - 1].name : 'You', skill: i ? rivals[i - 1].skill : 1, lane: d, next: 0.5 + i * 0.3, help: i ? 0 : help == null ? 0.55 : help, care: 1, wob: 0 })); this.me = this.riders[0]; this.order();
   }
   order() { const s = this.riders.slice().sort((a, b) => (a.done && b.done ? a.time - b.time : a.done ? -1 : b.done ? 1 : b.s - a.s)); s.forEach((r, i) => { r.pos = i + 1; }); return s; }
   step(dt) {
-    this.t += dt; const out = [], me = this.me, R = this.riders;
+    this.t += dt; const out = [], me = this.me, R = this.riders; for (const r of R) r.w = this.wet || 0;
     for (const r of R) { let dr = 0; for (const q of R) if (q !== r && !q.done) { const g = q.s - r.s; if (g > 2 && g < 15 && Math.abs(q.d - r.d) < 1.5 && !r.air && r.v > 14) dr = Math.max(dr, 1 - Math.abs(g - 5) / 12); } r.draft = lerp(r.draft, clamp(dr, 0, 1), Math.min(1, dt * 3)); }
     for (const r of R) {
       if (r.kind === 'ai') {
-        const gap = me.s - r.s; r.f = clamp(r.skill * (1 + clamp(gap, -120, 120) * 0.0004), 0.6, 1.08);
+        const gap = me.s - r.s; r.f = clamp(r.skill * (1 + clamp(gap, -120, 120) * 0.0004) * (1 - 0.02 * (r.w || 0)), 0.6, 1.08);
         if ((r.next -= dt) < 0) { r.next = 0.9 + this.rnd() * 2; r.want = (this.rnd() - 0.5) * 5; r.care = 1.02 + (1 - r.skill) * 0.35 + (this.rnd() < 0.06 ? -0.24 : (this.rnd() - 0.5) * 0.08); r.wob = (this.rnd() - 0.5) * 0.10 * (1.25 - r.skill); for (const q of R) if (q !== r && q.s > r.s && q.s - r.s < 12 && q.v < r.v + 1 && Math.abs(q.d - r.d) < 1.8) r.want = q.d > 0 ? -3.4 : 3.4; } r.lane = lerp(r.lane, r.want || 0, Math.min(1, dt * 1.3)); r.auto = drive(r, r.care, r.lane, r.wob);
       }
       for (const e of r.step(dt)) { if (r.kind === 'ai' && e[0] === 'jump' && r.hang() > 0.8 && this.rnd() < 0.3) r.trick(['back', 'whip', 'spin'][Math.floor(this.rnd() * 3)]); out.push([r, e]); }
