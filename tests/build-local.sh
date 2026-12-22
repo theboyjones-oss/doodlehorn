@@ -7,7 +7,7 @@ $J8/javac -nowarn -source 1.7 -target 1.7 -bootclasspath $J -d $O/cls app/src/ma
 dalvik-exchange --dex --min-sdk-version=26 --output=$O/classes.dex $O/cls
 mkdir $O/assets; cp -r app/src/main/assets/. $O/assets
 sed 's/<manifest /<manifest package="com.theboyjones.doodlehorn" /' app/src/main/AndroidManifest.xml > $O/AndroidManifest.xml
-aapt package -f -M $O/AndroidManifest.xml -S app/src/main/res -A $O/assets -I $J --min-sdk-version 26 --target-sdk-version 36 --version-code $V --version-name 3.2 -F $O/u.apk
+aapt package -f -M $O/AndroidManifest.xml -S app/src/main/res -A $O/assets -I $J --min-sdk-version 26 --target-sdk-version 36 --version-code $V --version-name 3.3 -F $O/u.apk
 (cd $O && aapt add u.apk classes.dex >/dev/null)
 zipalign -f -p 4 $O/u.apk $O/a.apk
 P=$(cut -d= -f2 $K/keystore.properties); apksigner sign --ks $K/release.jks --ks-pass pass:$P --min-sdk-version 26 --out Doodlehorn.apk $O/a.apk; rm -f Doodlehorn.apk.idsig
