@@ -41,10 +41,11 @@ public class MainActivity extends Activity implements SensorEventListener {
     private int top, bottom;
     private boolean pageReady;
     private SensorManager sensors;
-    private Sensor tilt;
+    private Sensor tilt, spin;
     private boolean gravity, tiltWanted;
     private volatile String tiltNow = "";
     private final float[] g = new float[3];
+    private String spinNow = "";
     private long tiltT;
 
     @SuppressLint({"SetJavaScriptEnabled", "AddJavascriptInterface"})
@@ -56,6 +57,8 @@ public class MainActivity extends Activity implements SensorEventListener {
             tilt = sensors.getDefaultSensor(Sensor.TYPE_GRAVITY);
             gravity = tilt != null;
             if (tilt == null) tilt = sensors.getDefaultSensor(Sensor.TYPE_ACCELEROMETER);
+            // Lying on your side, gravity cannot feel a forward tip, so the turning sensor covers that.
+            spin = sensors.getDefaultSensor(Sensor.TYPE_GAME_ROTATION_VECTOR);
         }
         FrameLayout root = new FrameLayout(this);
         root.setBackgroundColor(Color.BLACK);
@@ -122,15 +125,25 @@ public class MainActivity extends Activity implements SensorEventListener {
         if (sensors == null || tilt == null) return;
         sensors.unregisterListener(this);
         tiltT = 0;
-        if (on) sensors.registerListener(this, tilt, SensorManager.SENSOR_DELAY_GAME); else tiltNow = "";
+        spinNow = "";
+        if (on) {
+            sensors.registerListener(this, tilt, SensorManager.SENSOR_DELAY_GAME);
+            if (spin != null) sensors.registerListener(this, spin, SensorManager.SENSOR_DELAY_GAME);
+        } else tiltNow = "";
     }
 
     @Override public void onSensorChanged(SensorEvent e) {
+        if (spin != null && e.sensor.getType() == Sensor.TYPE_GAME_ROTATION_VECTOR) {
+            float[] v = e.values;
+            double w = v.length > 3 ? v[3] : Math.sqrt(Math.max(0, 1 - v[0] * v[0] - v[1] * v[1] - v[2] * v[2]));
+            spinNow = "," + v[0] + "," + v[1] + "," + v[2] + "," + (float) w;
+            return;
+        }
         double dt = tiltT == 0 ? 1 : (e.timestamp - tiltT) / 1e9;
         tiltT = e.timestamp;
         float a = (float) (1 - Math.exp(-dt / (gravity ? 0.025 : 0.09)));
         for (int i = 0; i < 3; i++) g[i] += (e.values[i] - g[i]) * a;
-        tiltNow = g[0] + "," + g[1] + "," + g[2];
+        tiltNow = g[0] + "," + g[1] + "," + g[2] + spinNow;
     }
 
     @Override public void onAccuracyChanged(Sensor s, int a) { }

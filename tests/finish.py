@@ -4,7 +4,7 @@ from playwright.sync_api import sync_playwright
 MOCK=re.search(r"MOCK='''(.*?)'''",open('tests/race.py').read(),re.S).group(1)
 with sync_playwright() as p:
     b=p.chromium.launch(args=['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader','--ignore-gpu-blocklist']); c=b.new_context(viewport={'width':360,'height':700}); c.add_init_script(MOCK); pg=c.new_page(); pg.set_default_timeout(90000); er=[]; pg.on('pageerror',lambda e: er.append(str(e))); pg.goto('file:///home/claude/doodlehorn/app/src/main/assets/www/index.html'); time.sleep(2)
-    pg.evaluate("HH.G.set.tuned=1;HH.G.seen=1;HH.K=[];if(window.Native){const k=Native.keepOn;Native.keepOn=v=>{HH.K.push([HH.G.mode,v]);k&&k(v)}};HH.start(HH.trackOf('l0r0'),{league:0,quick:1})"); pg.wait_for_function("HH.G.mode=='ride'"); pg.evaluate("const v=HH.view;v.lock=1;v.pr=.6;v.r.setPixelRatio(.6);v.w=0;v.sk.plan({now:'sun'});HH.G.r.s=HH.G.M.finish-45;HH.G.r.v=26;HH.G.r.y=HH.G.M.ground(HH.G.r.s,0);HH.G.auto=1")
+    pg.evaluate("HH.G.set.tuned=1;HH.G.seen=1;HH.K=[];if(window.Native){const k=Native.keepOn;Native.keepOn=v=>{HH.K.push([HH.G.mode,v]);k&&k(v)}};HH.start(HH.trackOf('l0r0'),{league:0,quick:1})"); pg.wait_for_function("HH.G.mode=='ready'"); pg.click('#rg'); pg.wait_for_function("HH.G.mode=='ride'"); pg.evaluate("const v=HH.view;v.lock=1;v.pr=.6;v.r.setPixelRatio(.6);v.w=0;v.sk.plan({now:'sun'});HH.G.r.s=HH.G.M.finish-45;HH.G.r.v=26;HH.G.r.y=HH.G.M.ground(HH.G.r.s,0);HH.G.auto=1")
     t=time.time(); last=None
     for i in range(30):
         d=pg.screenshot(type='jpeg',quality=80); im=Image.open(io.BytesIO(d)); q=pg.evaluate("[HH.G.mode,HH.G.r.done,document.body.className,HH.view.sk.ou.mul.value.toFixed(3)]"); br=ImageStat.Stat(im.convert('L')).mean[0]; k=(q[0],q[1])

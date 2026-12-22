@@ -6,7 +6,7 @@ with sync_playwright() as p:
     b=p.chromium.launch(args=['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader','--ignore-gpu-blocklist']); c=b.new_context(viewport={'width':360,'height':700}); c.add_init_script(MOCK); pg=c.new_page(); pg.set_default_timeout(90000); er=[]; pg.on('pageerror',lambda e: er.append(str(e))); pg.goto('file:///home/claude/doodlehorn/app/src/main/assets/www/index.html'); time.sleep(2)
     pg.evaluate("const o=Math.random;window.__r=o"); 
     for wx,nx in [('rain',None),('sun',None),('clouds','rain')]:
-        print(wx,'then',nx); pg.evaluate(JS,[wx,nx]); pg.evaluate("HH.G.auto=1;HH.G.r&&(HH.G.r.kind='me')"); pg.mouse.click(180,300); pg.wait_for_function("HH.G.mode=='ride'"); seen={}; t=time.time()
+        print(wx,'then',nx); pg.evaluate(JS,[wx,nx]); pg.evaluate("HH.G.auto=1;HH.G.r&&(HH.G.r.kind='me')"); pg.mouse.click(180,300); pg.wait_for_function("HH.G.mode=='ready'"); pg.click('#rg'); pg.wait_for_function("HH.G.mode=='ride'"); seen={}; t=time.time()
         while time.time()-t<(26 if nx else 9):
             q=pg.evaluate("[document.querySelector('#tip').textContent,+HH.G.r.w.toFixed(2),document.querySelector('#note').className+':'+document.querySelector('#note b').textContent]")
             if q[0] and q[0] not in seen: seen[q[0]]=q[1]
